@@ -57,11 +57,6 @@ jobs:
       matrix:
         browser: [chromium, firefox, webkit]
 
-    if: >-
-      github.event_name != 'workflow_dispatch' ||
-      github.event.inputs.browser == 'all' ||
-      github.event.inputs.browser == matrix.browser
-
     steps:
       - name: Checkout do repositorio
         uses: actions/checkout@v4
@@ -80,6 +75,10 @@ jobs:
 
       - name: Executar testes Playwright (${{ matrix.browser }})
         id: playwright_run
+        if: >-
+          github.event_name != 'workflow_dispatch' ||
+          github.event.inputs.browser == 'all' ||
+          github.event.inputs.browser == matrix.browser
         env:
           BASE_URL: ${{ env.BASE_URL }}
           PLAYWRIGHT_BASE_URL: ${{ env.BASE_URL }}
