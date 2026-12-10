@@ -1,0 +1,149 @@
+name: QA E2E Pipeline — GastroCore Lab
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      browser:
+        description: 'Navegador para execucao da matrix E2E'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - chromium
+          - firefox
+          - webkit
+      suite:
+        description: 'Escopo de testes a executar'
+        required: true
+        default: 'lab-e2e'
+        type: choice
+        options:
+          - lab-e2e
+          - sprint3-e2e-desktop
+          - sprint3-e2e-mobile
+          - sprint3-api-contracts
+          - all-sprint3
+      base_url:
+        description: 'URL alvo (padrao: GastroCore Lab)'
+        required: false
+        default: 'https://lab.gastrocore.cesic.com.br'
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  BASE_URL: ${{ github.event.inputs.base_url || vars.BASE_URL || 'https://lab.gastrocore.cesic.com.br' }}
+
+jobs:
+  e2e-tests:
+    name: E2E Playwright (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      github.event.inputs.browser == 'all' ||
+      github.event.inputs.browser == matrix.browser
+
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20 com cache npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependencias do projeto
+        run: npm install
+
+      - name: Instalar navegador Playwright (${{ matrix.browser }}) e dependencias de SO
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Executar testes Playwright (${{ matrix.browser }})
+        id: playwright_run
+        env:
+          BASE_URL: ${{ env.BASE_URL }}
+          PLAYWRIGHT_BASE_URL: ${{ env.BASE_URL }}
+          LAB_BASE_URL: ${{ env.BASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          QA_MANAGER_EMAIL: ${{ secrets.QA_MANAGER_EMAIL }}
+          QA_MANAGER_PASSWORD: ${{ secrets.QA_MANAGER_PASSWORD }}
+          QA_NUTRI_EMAIL: ${{ secrets.QA_NUTRI_EMAIL }}
+          QA_NUTRI_PASSWORD: ${{ secrets.QA_NUTRI_PASSWORD }}
+          QA_STOCK_EMAIL: ${{ secrets.QA_STOCK_EMAIL }}
+          QA_STOCK_PASSWORD: ${{ secrets.QA_STOCK_PASSWORD }}
+          QA_PIN_CHEF: ${{ secrets.QA_PIN_CHEF }}
+          QA_PIN_ATTENDANT: ${{ secrets.QA_PIN_ATTENDANT }}
+          QA_PIN_MANAGER: ${{ secrets.QA_PIN_MANAGER }}
+        run: |
+          SUITE="${{ github.event.inputs.suite || 'lab-e2e' }}"
+          case "$SUITE" in
+            sprint3-e2e-desktop)
+              npx playwright test --project=e2e-sprint3-rbac-pin-rdc216
+              ;;
+            sprint3-e2e-mobile)
+              npx playwright test --project=e2e-sprint3-mobile-390x844
+              ;;
+            sprint3-api-contracts)
+              npx playwright test --project=api-sprint3-negativos-contratos
+              ;;
+            all-sprint3)
+              npx playwright test \
+                --project=${{ matrix.browser }} \
+                --project=e2e-sprint3-rbac-pin-rdc216 \
+                --project=e2e-sprint3-mobile-390x844 \
+                --project=api-sprint3-negativos-contratos
+              ;;
+            *)
+              npx playwright test --project=${{ matrix.browser }}
+              ;;
+          esac
+
+      - name: Gerar Job Summary na pagina da execucao
+        if: always()
+        run: |
+          {
+            echo "## Relatorio de Execucao E2E — GastroCore Lab (${{ matrix.browser }})"
+            echo ""
+            echo "| Parametro | Valor |"
+            echo "| :--- | :--- |"
+            echo "| **Ambiente Alvo** | \\`${{ env.BASE_URL }}\\` |"
+            echo "| **Navegador (Matrix)** | \\`${{ matrix.browser }}\\` |"
+            echo "| **Escopo / Suite** | \\`${{ github.event.inputs.suite || 'lab-e2e' }}\\` |"
+            echo "| **Gatilho** | \\`${{ github.event_name }}\\` |"
+            echo "| **Branch / Ref** | \\`${{ github.ref_name }}\\` |"
+            echo "| **Status da Execucao** | ${{ steps.playwright_run.outcome == 'success' && 'Sucesso (Verde)' || 'Falha Detectada (Verifique Artifacts)' }} |"
+            echo ""
+            echo "### Evidencias e Relatorio HTML"
+            echo "- Relatorio HTML do Playwright (\\`playwright-report/\\`) publicado em **Artifacts** com retencao de **7 dias**."
+            echo "- Screenshots (\\`only-on-failure\\`) e traces (\\`on-first-retry\\`) anexados automaticamente em caso de falha."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar relatorio HTML e evidencias nos Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: playwright-report/
+          retention-days: 7
+          if-no-files-found: warn

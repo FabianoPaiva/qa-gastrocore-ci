@@ -1,0 +1,22 @@
+{
+  "name": "qa-gastrocore-ci",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Esteira de Integração Contínua (CI) E2E e Contratos API com Playwright para GastroCore Lab",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test --project=e2e-smoke-lab",
+    "test:e2e:sprint3": "playwright test --project=e2e-sprint3-rbac-pin-rdc216",
+    "test:e2e:mobile": "playwright test --project=e2e-sprint3-mobile-390x844",
+    "test:api": "playwright test --project=api-sprint3-negativos-contratos",
+    "test:unit": "vitest run --config tests/squads/qa-4/vitest.config.ts",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "@types/node": "^22.13.0",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

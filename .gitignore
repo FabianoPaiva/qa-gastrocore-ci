@@ -1,0 +1,19 @@
+# Dependências
+node_modules/
+
+# Variáveis de ambiente locais (nunca commitar segredos)
+.env
+.env.local
+.env.*.local
+
+# Artefatos e relatórios do Playwright
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Sistema operacional / IDEs
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
